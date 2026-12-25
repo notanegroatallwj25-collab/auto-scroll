@@ -45,3 +45,7 @@ Everything runs on the phone. The app has no internet permission, reads only the
 | `app` | Manifest, activity, icon | yes |
 
 See [docs/DESIGN.md](docs/DESIGN.md) for how each feature works and where it is limited, and [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md) for the on-device checklist.
+
+## License
+
+[MIT](LICENSE)
