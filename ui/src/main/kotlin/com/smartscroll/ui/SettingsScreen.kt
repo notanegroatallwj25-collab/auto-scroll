@@ -47,7 +47,7 @@ internal fun SettingsScreen(settings: UserSettings, onChange: ((UserSettings) ->
             SecondsField("Seconds per video", settings.videoSeconds) { v -> onChange { it.copy(videoSeconds = v) } }
         } else {
             SecondsField("Longest time in seconds", settings.videoMaxSeconds) { v -> onChange { it.copy(videoMaxSeconds = v) } }
-            Hint("Only a safety limit, for videos whose ending can't be detected.")
+            Hint("Only a safety limit, for videos whose ending can't be detected. TikTok videos that hide their length stay 35 seconds at most.")
         }
     }
     Group("TikTok LIVE") {

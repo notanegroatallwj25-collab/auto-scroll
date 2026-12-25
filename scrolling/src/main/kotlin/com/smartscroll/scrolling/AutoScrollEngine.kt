@@ -1,5 +1,6 @@
 package com.smartscroll.scrolling
 
+import com.smartscroll.platform.Platform
 import com.smartscroll.detection.ContentType
 import com.smartscroll.detection.DetectionResult
 import com.smartscroll.platform.Lexicon
@@ -291,7 +292,9 @@ class AutoScrollEngine {
         if (end != null) return if (now >= end) next(input) else output(Phase.WATCHING_VIDEO, now - videoFrom, end - videoFrom)
         // Position known but too early to estimate the end, unless it stopped moving.
         if (progress != null && now - progressAt < config.videoMaxMs) return output(Phase.WATCHING_VIDEO)
-        return if (elapsed >= config.videoMaxMs) next(input) else output(Phase.WATCHING_VIDEO, elapsed, config.videoMaxMs)
+        val limit = if (progress == null && input.platform == Platform.TIKTOK) minOf(config.videoMaxMs, config.hiddenLengthMaxMs) else config.videoMaxMs
+        // The limit is not when the video ends, so it is not shown as a countdown.
+        return if (elapsed >= limit) next(input) else output(Phase.WATCHING_VIDEO, elapsed)
     }
 
     /**

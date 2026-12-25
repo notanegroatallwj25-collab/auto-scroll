@@ -27,6 +27,8 @@ data class FeedObservation(
     val isFeed: Boolean,
     /** A comment sheet, text field or similar is open: never scroll. */
     val isBlocked: Boolean = false,
+    /** Why it is blocked, for the log. Never contains screen content. */
+    val blockReason: String? = null,
     val feedBounds: Bounds? = null,
     /** Normalised labels that identify this post (author, caption, sound). */
     val identity: Set<String> = emptySet(),

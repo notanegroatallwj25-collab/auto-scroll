@@ -142,6 +142,16 @@ class DetectionTest {
         }
     }
 
+    /** An interview that keeps cutting back to the same still shot has not started over. */
+    @Test fun returningShotIsNotALoop() {
+        val d = LoopDetector()
+        val cuts = listOf(0L, 9_000L, 13_000L, 22_000L, 25_000L, 34_000L)
+        assertTrue((700L..34_000L step 1_070).none { t ->
+            val shot = cuts.indexOfLast { it <= t }
+            d.add(scene(if (shot % 2 == 0) 1_000 else 20_000L + shot * 7_000 + t % 9_000), t)
+        })
+    }
+
     @Test fun frozenPositionIsDropped() {
         val p = LiveProgress()
         // "unused" is what TikTok showed on two different posts.

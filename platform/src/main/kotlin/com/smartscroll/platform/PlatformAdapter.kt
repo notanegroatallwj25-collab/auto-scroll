@@ -29,8 +29,8 @@ abstract class BasePlatformAdapter(final override val platform: Platform) : Plat
     final override fun observe(snapshot: ScreenSnapshot): FeedObservation {
         val feed = findFeed(snapshot) ?: return FeedObservation(platform, isFeed = false)
         val nodes = snapshot.onScreen
-        if (isBlocked(snapshot, nodes)) {
-            return FeedObservation(platform, isFeed = true, isBlocked = true, feedBounds = feed)
+        blockReason(snapshot, nodes)?.let {
+            return FeedObservation(platform, isFeed = true, isBlocked = true, blockReason = it, feedBounds = feed)
         }
 
         val signals = extraSignals(snapshot).toMutableList()
@@ -128,8 +128,28 @@ abstract class BasePlatformAdapter(final override val platform: Platform) : Plat
         return label.filterNot(Char::isDigit).trim().takeIf { t -> t.count(Char::isLetter) >= 3 }?.take(120)
     }
 
-    private fun isBlocked(s: ScreenSnapshot, nodes: List<UiNode>) = nodes.any { n ->
-        n.editable || (n.scrollable && "comment" in n.viewId && n.bounds.height > s.height * 0.3)
+    /**
+     * Some posts carry a reply box at the bottom, so a text field alone proves nothing. It blocks when
+     * the user is in it, when it is not at the bottom (a search field), or when a comment list is open.
+     */
+    private fun blockReason(s: ScreenSnapshot, nodes: List<UiNode>): String? {
+        val fields = nodes.filter { it.editable }
+        return when {
+            fields.any { it.focused } -> "typing"
+            nodes.any { it.scrollable && "comment" in it.viewId && it.bounds.height > s.height * 0.3 } -> "comments"
+            fields.any { it.bounds.centerY < s.height * 0.8 } -> "text field"
+            fields.isNotEmpty() && nodes.any { isSheetList(it, s) } -> "list with text field"
+            else -> null
+        }
+    }
+
+    /** A tall vertical list that starts below the top of the screen; a photo pager has a single row. */
+    private fun isSheetList(n: UiNode, s: ScreenSnapshot): Boolean {
+        val isList = n.className.endsWith("RecyclerView") || n.className.endsWith("ListView") ||
+            (n.scrollable && !n.className.endsWith("ViewPager"))
+        val isPager = n.rowCount == 1 && n.columnCount > 1
+        return isList && !isPager && n.bounds.top > s.height * 0.15 &&
+            n.bounds.height > s.height * 0.25 && n.bounds.width >= s.width * 0.8
     }
 
     /** A thin centred row of at least two equal, tiny items low on the screen: the dots of a photo post. */

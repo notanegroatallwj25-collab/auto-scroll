@@ -26,7 +26,7 @@ class LoopDetector {
     /** Returns true once the video is seen repeating. */
     fun add(frame: LumaFrame, nowMs: Long): Boolean {
         if (shots.size >= MAX_SHOTS) return false
-        shots += Shot(nowMs, frame)
+        shots += Shot(nowMs, soften(frame))
         val n = shots.lastIndex
         if (n < SEQUENCE + 2) return false
 
@@ -36,20 +36,40 @@ class LoopDetector {
             val lag = nowMs - shots[j].at
             if (lag < MIN_LENGTH_MS) break
             var sum = 0f
-            var valid = true
-            for (k in 0 until SEQUENCE) {
-                val current = shots[n - k]
+            for (k in 0 until MATCH.lastKey()) {
+                val current = shots.getOrNull(n - k) ?: break
                 val earlier = shots.minBy { abs(it.at - (current.at - lag)) }
-                if (abs(earlier.at - (current.at - lag)) > MAX_OFFSET_MS) { valid = false; break }
+                if (abs(earlier.at - (current.at - lag)) > MAX_OFFSET_MS) break
                 sum += difference(current.frame, earlier.frame)
-            }
-            val match = sum / SEQUENCE / normal
-            if (valid && match < MATCH) {
-                evidence = "clip=${lag}ms match=${(match * 100).toInt()}% variety=${normal.toInt()}"
-                return true
+                val limit = MATCH[k + 1] ?: continue
+                val match = sum / (k + 1) / normal
+                if (match < limit && hasOwnVariety(n, k + 1, normal)) {
+                    evidence = "clip=${lag}ms match=${(match * 100).toInt()}%/${k + 1} variety=${normal.toInt()}"
+                    return true
+                }
             }
         }
         return false
+    }
+
+    /** One unchanged shot can come back inside a video; a restart repeats different pictures. */
+    private fun hasOwnVariety(last: Int, count: Int, normal: Float): Boolean =
+        (last - count + 1..last).any { a -> (a + 1..last).any { b -> difference(shots[a].frame, shots[b].frame) >= normal } }
+
+    /** Averages neighbouring cells: pictures of the same moment are taken up to half a second apart. */
+    private fun soften(f: LumaFrame): LumaFrame {
+        val out = IntArray(f.luma.size) { i ->
+            if (f.luma[i] < 0) return@IntArray f.luma[i]
+            var sum = 0
+            var count = 0
+            for (y in i / f.width - 1..i / f.width + 1) for (x in i % f.width - 1..i % f.width + 1) {
+                if (y !in 0 until f.height || x !in 0 until f.width) continue
+                val v = f.luma[y * f.width + x]
+                if (v >= 0) { sum += v; count++ }
+            }
+            sum / count
+        }
+        return LumaFrame(f.width, f.height, out)
     }
 
     /** Typical difference between two moments at least two seconds apart. */
@@ -83,6 +103,7 @@ class LoopDetector {
         const val MIN_LENGTH_MS = 4_000L
         const val MAX_OFFSET_MS = 700L
         const val MIN_VARIETY = 6f
-        const val MATCH = 0.4f
+        /** Pictures compared, and how different they may be: a longer sequence is stronger proof. */
+        val MATCH = java.util.TreeMap(mapOf(SEQUENCE to 0.4f, 6 to 0.45f, 8 to 0.5f))
     }
 }

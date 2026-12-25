@@ -416,7 +416,7 @@ class SmartScrollService : AccessibilityService() {
 
     private suspend fun record(output: EngineOutput, platform: Platform?, detection: DetectionResult?, observation: FeedObservation?, now: Long) {
         val state = when {
-            observation?.isBlocked == true -> "blocked"
+            observation?.isBlocked == true -> "blocked (${observation.blockReason})"
             observation?.isFeed == true -> "feed"
             else -> "no feed"
         }
@@ -424,7 +424,7 @@ class SmartScrollService : AccessibilityService() {
         if (summary != lastSummary || output.command != ScrollCommand.NONE || now - lastLogAt > 5_000) {
             lastLogAt = now
             lastSummary = summary
-            Log.i(TAG, "$summary post=${detection?.postId} photos=${observation?.photoCount} more=${observation?.carouselCanAdvance} position=${observation?.videoProgress} looped=$looped ${loops.evidence.orEmpty()} left=${output.totalMs?.let { it - output.elapsedMs }} command=${output.command}") // never contains post content
+            Log.i(TAG, "$summary post=${detection?.postId} photos=${observation?.photoCount} more=${observation?.carouselCanAdvance} position=${observation?.videoProgress} live=${observation?.isLive == true || ocr?.isLive == true} looped=$looped ${loops.evidence.orEmpty()} watched=${output.elapsedMs} left=${output.totalMs?.let { it - output.elapsedMs }} command=${output.command}") // never contains post content
         }
         for (event in output.events) {
             unsaved += event

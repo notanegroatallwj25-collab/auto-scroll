@@ -41,7 +41,7 @@ class AdapterTest {
     }
 
     @Test fun textFieldBlocksScrolling() {
-        val o = InstagramReelsAdapter().observe(snap(feed("clips_x"), node(0, 2000, w, 2100) { it.copy(editable = true) }))
+        val o = InstagramReelsAdapter().observe(snap(feed("clips_x"), node(0, 2000, w, 2100) { it.copy(editable = true, focused = true) }))
         assertTrue(o.isBlocked)
     }
 
@@ -128,6 +128,18 @@ class AdapterTest {
         val avatarBadge = node(940, 1200, 1050, 1230) { it.copy(text = "LIVE") }
         assertFalse(live(topButton, avatarBadge, label("live from the stadium"), *rail()).isLive)
         assertFalse(InstagramReelsAdapter().observe(snap(feed("clips_x"), label("LIVE"))).isLive)
+    }
+
+    /** TikTok posts with a reply box used to stop scrolling until the user moved on. */
+    @Test fun replyBoxOnAPostDoesNotBlock() {
+        val box = node(40, 2250, 800, 2340) { it.copy(editable = true) }
+        fun blocked(vararg n: UiNode) = TikTokAdapter().observe(snap(feed("abc"), *rail(), *n)).also { assertTrue(it.isFeed) }.isBlocked
+        val photos = node(0, 500, w, 1700) { it.copy(className = "x.RecyclerView", scrollable = true, rowCount = 1, columnCount = 4) }
+        assertFalse(blocked(box)); assertFalse(blocked(box, photos))
+        assertTrue(blocked(box.copy(focused = true)))
+        // Reading comments: also when the list is too short to scroll.
+        assertTrue(blocked(box, node(0, 900, w, 2200) { it.copy(className = "x.RecyclerView") }))
+        assertTrue(blocked(node(40, 700, 1000, 800) { it.copy(editable = true) }))
     }
 
     @Test fun storyViewersAreRecognised() {

@@ -277,4 +277,13 @@ class FeedSimulationTest {
             assertNotEquals("next post is not live", Phase.WATCHING_LIVE, at(15_400, post = 2).phase)
         }
     }
+
+    @Test fun hiddenLengthHasALowerLimitAndNoCountdown() {
+        fun at(e: AutoScrollEngine, p: Platform, t: Long) = e.process(EngineInput(t, p, true, detection = DetectionResult(ContentType.VIDEO, 80, 1)), ScrollConfig())
+        for ((platform, limit) in listOf(Platform.TIKTOK to 35_000L, Platform.INSTAGRAM_REELS to 90_000L)) {
+            val e = AutoScrollEngine()
+            for (t in 0L until limit step 200) at(e, platform, t).let { assertEquals(ScrollCommand.NONE, it.command); assertNull(it.totalMs) }
+            assertEquals(ScrollCommand.NEXT_POST, at(e, platform, limit).command)
+        }
+    }
 }

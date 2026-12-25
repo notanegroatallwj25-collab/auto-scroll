@@ -17,8 +17,8 @@ android {
         applicationId = "com.smartscroll.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.5.0"
+        versionCode = 12
+        versionName = "1.5.2"
     }
     if (!keystore.isEmpty) {
         signingConfigs.create("release") {
