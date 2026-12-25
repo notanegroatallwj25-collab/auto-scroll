@@ -28,6 +28,7 @@ class AutoScrollEngine {
     private var carousel: Carousel? = null
     private var lastPhotoSwipe: Long? = null
     private var reported = false
+    private var live = false
     private var adTicks = 0
     private var maxProgress = 0f
     private var lastProgress = -1f
@@ -45,6 +46,7 @@ class AutoScrollEngine {
     /** Forgets everything. Call it when automation starts, resumes or stops. */
     fun reset() {
         postId = -1
+        live = false
         pending = null
         lastPhotoSwipe = null
         reported = false
@@ -89,6 +91,14 @@ class AutoScrollEngine {
         pending?.let { return awaitTransition(it, input, detection) }
         if (stalled) return output(Phase.STALLED)
 
+        // A badge may fade out, so a post once seen live stays live. Its picture can be anything,
+        // including a spinner, which is why this comes before the content rules.
+        if (input.isLive) live = true
+        if (live && !(config.skipAds && detection.type == ContentType.ADVERTISEMENT)) {
+            val since = loadedAt ?: now.also { loadedAt = it }
+            report(ContentType.VIDEO)
+            return if (now - since >= config.liveMs) next(input) else output(Phase.WATCHING_LIVE, now - since, config.liveMs)
+        }
         if (detection.type == ContentType.LOADING) {
             loadedAt = null // the timer starts only once the post has loaded
             return output(Phase.LOADING)
@@ -118,6 +128,7 @@ class AutoScrollEngine {
 
     private fun beginPost(id: Long) {
         postId = id
+        live = false
         if (pending?.isAd == true) events += ScrollEvent.AdSkipped
         pending = null
         lastPhotoSwipe = null
@@ -158,6 +169,7 @@ class AutoScrollEngine {
             feedMoved -> {
                 // It scrolled but the post looks the same (labels hidden). Treat it as new, within limits.
                 pending = null
+                live = false
                 reported = false
                 restartTiming()
                 accepted = true

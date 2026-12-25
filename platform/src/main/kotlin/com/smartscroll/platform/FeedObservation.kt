@@ -42,4 +42,6 @@ data class FeedObservation(
     /** Every readable bar. Apps keep unused ones around, so only a moving one can be trusted. */
     val videoPositions: Map<String, Float> = emptyMap(),
     val labelledNodes: Int = 0,
+    /** The post is a live broadcast, which never ends by itself. */
+    val isLive: Boolean = false,
 )

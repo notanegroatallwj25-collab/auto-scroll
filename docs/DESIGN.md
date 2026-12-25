@@ -43,6 +43,16 @@ At 80% confidence on two consecutive looks the post is skipped. OCR is capped be
 4. A configurable safety limit, 90 seconds by default.
 - **Limit:** loop detection reacts a few seconds after the restart, cannot judge nearly static videos, and could mistake a repetitive scene for a loop.
 
+## TikTok LIVE
+A live broadcast never ends, so it gets its own time, 15 seconds by default. It is recognised by labels such as "Tap to watch LIVE", or a LIVE badge outside the top bar and the button rail.
+- **Limit:** not confirmed on a device yet. Unrecognised broadcasts fall back to the video rules.
+
+## Story watcher
+Opens the first unseen Instagram story, or waits for you to open one, then taps the "next" side about once a second. When the viewer has been closed for 2 seconds it stops. Touching the screen pauses it, and it never taps while you write a reply.
+- Instagram is recognised by its `reel_viewer` ids. TikTok by a story id, or a segmented bar at the top plus a reply box.
+- Seen tapping through Instagram stories on one phone (Android 11).
+- **Limit:** stopping after the last story, opening the first one by itself, and TikTok stories are not confirmed on a device yet. On a screen it does not recognise it waits and never taps. Live broadcasts in the story row are not opened. A tap can hit a sticker placed at the very edge.
+
 ## Scrolling safety
 - No new swipe until the post changed. Three failed attempts stop scrolling until the user swipes.
 - A next post that is still loading is waited for, never skipped.

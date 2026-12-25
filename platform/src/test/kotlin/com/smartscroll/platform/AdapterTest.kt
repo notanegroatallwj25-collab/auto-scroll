@@ -117,6 +117,44 @@ class AdapterTest {
         assertEquals(0, TikTokAdapter().observe(snap(feed("viewpager"), layer, *rail())).signals.confidence(SignalKind.AD))
     }
 
+    @Test fun tikTokLivePosts() {
+        fun live(vararg n: UiNode) = TikTokAdapter().observe(snap(feed("viewpager"), *n))
+        for (t in listOf("Tap to watch LIVE", "LIVE now", "انقر لمشاهدة البث المباشر")) {
+            val o = live(label(t, 1200)) // live previews may have no button rail
+            assertTrue(t, o.isFeed && o.isLive); assertEquals(0, o.signals.confidence(SignalKind.AD))
+        }
+        assertTrue(live(label("LIVE", 1800), *rail()).isLive)
+        val topButton = node(40, 130, 130, 220) { it.copy(description = "LIVE", clickable = true) }
+        val avatarBadge = node(940, 1200, 1050, 1230) { it.copy(text = "LIVE") }
+        assertFalse(live(topButton, avatarBadge, label("live from the stadium"), *rail()).isLive)
+        assertFalse(InstagramReelsAdapter().observe(snap(feed("clips_x"), label("LIVE"))).isLive)
+    }
+
+    @Test fun storyViewersAreRecognised() {
+        fun ig(vararg n: UiNode) = StoryAdapter.observe(Platform.INSTAGRAM_REELS, snap(*n))
+        val root = node(0, 0, w, h) { it.copy(viewId = "reel_viewer_root") }
+        val reply = node(40, 2250, 800, 2340) { it.copy(editable = true) }
+        assertEquals(StoryScreen.VIEWER, ig(root, reply).screen)
+        assertEquals(StoryScreen.BLOCKED, ig(root, reply.copy(focused = true)).screen)
+        assertTrue(ig(root, node(700, 100, 1000, 150) { it.copy(viewId = "reel_viewer_title") }).mirrored)
+
+        fun circle(x: Int, text: String) = node(x, 200, x + 200, 400) { it.copy(description = text, clickable = true) }
+        val seen = circle(250, "ana's story, 1 of 3, Seen"); val new = circle(500, "bo's story, 2 of 3, Unseen")
+        val home = ig(circle(0, "Your story, unseen"), seen, new)
+        assertEquals(StoryScreen.OTHER, home.screen); assertEquals(new.index, home.openNode)
+        assertNull(ig(seen).openNode)
+    }
+
+    @Test fun tikTokStoriesNeedBarAndReplyBox() {
+        fun screen(vararg n: UiNode) = StoryAdapter.observe(Platform.TIKTOK, snap(*n)).screen
+        val bar = node(20, 100, 1060, 110)
+        val parts = Array(3) { i -> node(20 + i * 350, 100, 360 + i * 350, 106) { it.copy(parent = bar.index) } }
+        val reply = label("Send message", 2250)
+        assertEquals(StoryScreen.VIEWER, screen(bar, *parts, reply))
+        assertEquals(StoryScreen.OTHER, screen(bar, *parts))
+        assertEquals(StoryScreen.OTHER, screen(feed("abc"), reply, *rail()))
+    }
+
     @Test fun preloadedNeighbourIsIgnored() {
         val below = node(40, 2500, 700, 2560) { it.copy(text = "Sponsored") }
         val o = InstagramReelsAdapter().observe(snap(feed("clips_x"), label("author"), below))

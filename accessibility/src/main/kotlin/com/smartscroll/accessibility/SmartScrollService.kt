@@ -5,6 +5,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
+import android.widget.Toast
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.smartscroll.detection.ContentType
@@ -20,12 +21,16 @@ import com.smartscroll.platform.Bounds
 import com.smartscroll.platform.FeedObservation
 import com.smartscroll.platform.Platform
 import com.smartscroll.platform.PlatformAdapters
+import com.smartscroll.platform.ScreenSnapshot
+import com.smartscroll.platform.StoryAdapter
 import com.smartscroll.scrolling.AutoScrollEngine
 import com.smartscroll.scrolling.EngineInput
 import com.smartscroll.scrolling.EngineOutput
 import com.smartscroll.scrolling.Phase
 import com.smartscroll.scrolling.ScrollCommand
 import com.smartscroll.scrolling.ScrollEvent
+import com.smartscroll.scrolling.StoryCommand
+import com.smartscroll.scrolling.StoryEngine
 import com.smartscroll.settings.SettingsRepository
 import com.smartscroll.settings.UserSettings
 import com.smartscroll.statistics.Statistics
@@ -75,6 +80,7 @@ class SmartScrollService : AccessibilityService() {
     private val reader = SnapshotReader()
     private val detector = SmartDetectionEngine()
     private val engine = AutoScrollEngine()
+    private val stories = StoryEngine()
     private val motion = MotionAnalyzer()
     private val loops = LoopDetector()
     private val progress = LiveProgress()
@@ -164,7 +170,9 @@ class SmartScrollService : AccessibilityService() {
     }
 
     private suspend fun runLoop() {
+        val watchStories = AutomationController.mode == RunMode.STORIES
         engine.reset()
+        stories.reset()
         detector.reset()
         lastTouch.set(NEVER)
         lastTickAt = SystemClock.uptimeMillis()
@@ -172,7 +180,7 @@ class SmartScrollService : AccessibilityService() {
         try {
             while (scope?.isActive == true) {
                 try {
-                    tick()
+                    if (watchStories) storyTick() else tick()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -229,6 +237,7 @@ class SmartScrollService : AccessibilityService() {
                 horizontalToken = horizontalMoves.get() +
                     if (observation?.carouselNode == null) sceneChanges else 0, // the pager reports its own moves, without delay
                 videoProgress = observation?.videoProgress,
+                isLive = observation?.isLive == true || (platform == Platform.TIKTOK && ocr?.isLive == true),
                 videoLooped = looped,
                 lastTouchMs = lastTouch.get().takeIf { it != NEVER },
             ),
@@ -239,14 +248,58 @@ class SmartScrollService : AccessibilityService() {
         execute(output.command, observation)
     }
 
-    private fun observe(root: AccessibilityNodeInfo, platform: Platform, now: Long): FeedObservation {
+    private suspend fun storyTick() {
+        val now = SystemClock.uptimeMillis()
+        val root = if (power.isInteractive) rootInActiveWindow else null
+        val platform = Platform.fromPackage(root?.packageName?.toString())
+            ?.takeIf { it in settings.platforms && it in StoryAdapter.platforms }
+        val story = if (root != null && platform != null) StoryAdapter.observe(platform, readScreen(root, now)) else null
+        val output = stories.process(now, story, lastTouch.get().takeIf { it != NEVER })
+
+        val summary = "${platform?.name} stories ${output.phase} ${story?.screen} canOpen=${story?.openNode != null}"
+        if (summary != lastSummary || output.command != StoryCommand.NONE) {
+            lastSummary = summary
+            Log.i(TAG, "$summary command=${output.command}")
+        }
+        val active = output.phase !in IDLE_PHASES
+        if (active) unsaved = unsaved.copy(activeMs = unsaved.activeMs + (now - lastTickAt).coerceIn(0, 2_000))
+        lastTickAt = now
+        AutomationController.publish(LiveStatus(output.phase, platform))
+        withContext(Dispatchers.Main.immediate) {
+            overlay.update(statusText(EngineOutput(output.phase)), paused = false, keepScreenOn = active)
+        }
+        when (output.command) {
+            StoryCommand.NONE -> Unit
+            StoryCommand.OPEN -> {
+                // The label can sit on a child of the part that reacts to a click.
+                var node = story?.openNode?.let(reader::nodeAt)
+                while (node != null && !node.isClickable) node = node.parent
+                node?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+            StoryCommand.NEXT -> {
+                val (w, h) = screenSize()
+                gesture(50) { gestures.tapNextStory(w, h, story?.mirrored == true) }
+            }
+            StoryCommand.FINISH -> {
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(this@SmartScrollService, R.string.stories_finished, Toast.LENGTH_LONG).show()
+                }
+                AutomationController.stop()
+            }
+        }
+    }
+
+    private fun observe(root: AccessibilityNodeInfo, platform: Platform, now: Long): FeedObservation =
+        PlatformAdapters.forPlatform(platform).observe(readScreen(root, now))
+
+    private fun readScreen(root: AccessibilityNodeInfo, now: Long): ScreenSnapshot {
         val (width, height) = screenSize()
         val snapshot = reader.read(root, width, height)
         if (now - lastReportAt > 3_000) {
             lastReportAt = now
             AutomationController.publishLayout(snapshot.toLayoutReport())
         }
-        return PlatformAdapters.forPlatform(platform).observe(snapshot)
+        return snapshot
     }
 
     private fun screenSize(): Pair<Int, Int> {
@@ -409,6 +462,9 @@ class SmartScrollService : AccessibilityService() {
             Phase.VIEWING_PHOTO -> getString(R.string.overlay_photo, left ?: 0)
             Phase.BROWSING_CAROUSEL -> getString(R.string.overlay_carousel)
             Phase.WATCHING_VIDEO -> if (left == null) getString(R.string.overlay_video) else getString(R.string.overlay_video_left, left)
+            Phase.WATCHING_LIVE -> getString(R.string.overlay_live, left ?: 0)
+            Phase.WAITING_FOR_STORY -> getString(R.string.overlay_open_story)
+            Phase.WATCHING_STORIES -> getString(R.string.overlay_stories)
             Phase.SCROLLING -> getString(R.string.overlay_next)
             Phase.LOADING -> getString(R.string.overlay_loading)
             Phase.USER_ACTIVE -> getString(R.string.overlay_you)
@@ -425,6 +481,6 @@ class SmartScrollService : AccessibilityService() {
         const val SAMPLE_MS = 400L
         const val SETTLE_MS = 400L
         const val NEVER = Long.MIN_VALUE
-        val IDLE_PHASES = setOf(Phase.STOPPED, Phase.PAUSED, Phase.WAITING_FOR_APP, Phase.WAITING_FOR_FEED, Phase.STALLED)
+        val IDLE_PHASES = setOf(Phase.STOPPED, Phase.PAUSED, Phase.WAITING_FOR_APP, Phase.WAITING_FOR_FEED, Phase.WAITING_FOR_STORY, Phase.STALLED)
     }
 }

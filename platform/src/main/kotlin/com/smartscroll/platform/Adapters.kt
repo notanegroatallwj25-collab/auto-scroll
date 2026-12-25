@@ -21,7 +21,7 @@ class TikTokAdapter : BasePlatformAdapter(Platform.TIKTOK) {
 
     override fun findFeed(s: ScreenSnapshot): Bounds? {
         val feed = largeNode(s) { it.scrollable && it.bounds.height >= s.height * 0.65 } ?: return null
-        return feed.takeIf { hasRail(s) || hasPostLayer(s) }
+        return feed.takeIf { hasRail(s) || hasPostLayer(s) || hasLiveInvitation(s) }
     }
 
     /**
@@ -29,7 +29,27 @@ class TikTokAdapter : BasePlatformAdapter(Platform.TIKTOK) {
      * TikTok exposes neither button. A viewer can also hide the rail, so this is only half a proof.
      */
     override fun extraSignals(s: ScreenSnapshot) =
-        if (hasRail(s)) emptyList() else listOf(Signal(SignalKind.AD, 0.6, "buttons replaced by a card"))
+        if (hasRail(s) || isLive(s)) emptyList() else listOf(Signal(SignalKind.AD, 0.6, "buttons replaced by a card"))
+
+    /**
+     * The top bar has a permanent LIVE button, and a creator who is live gets a badge on the picture in
+     * the button rail of ordinary videos. Neither makes the post itself live.
+     */
+    override fun isLive(s: ScreenSnapshot) = hasLiveInvitation(s) || postLabels(s).any { n ->
+        val x = n.bounds.centerX.toDouble() / s.width
+        Lexicon.isLiveBadge(Lexicon.normalize(n.label)) && x < 0.78 && !(isRightToLeft(s) && x < 0.22)
+    }
+
+    private fun hasLiveInvitation(s: ScreenSnapshot) =
+        postLabels(s).any { Lexicon.isLiveInvitation(Lexicon.normalize(it.label)) }
+
+    private fun postLabels(s: ScreenSnapshot) =
+        s.onScreen.filter { it.label.isNotBlank() && it.bounds.centerY > s.height * 0.12 && it.bounds.centerY < s.height * 0.93 }
+
+    /** The rail sits on the left in right-to-left layouts. */
+    private fun isRightToLeft(s: ScreenSnapshot) =
+        s.onScreen.count { isRailItem(it, s) && it.bounds.centerX < s.width / 2 } >
+            s.onScreen.count { isRailItem(it, s) && it.bounds.centerX > s.width / 2 }
 
     private fun hasRail(s: ScreenSnapshot) =
         s.onScreen.filter { isRailItem(it, s) }.groupBy { it.bounds.centerX > s.width / 2 }.values.any { side ->

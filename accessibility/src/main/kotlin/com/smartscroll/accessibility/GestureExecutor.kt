@@ -22,6 +22,12 @@ internal class GestureExecutor(private val service: AccessibilityService) {
         return if (forward) swipe(right, y, left, y, durationMs) else swipe(left, y, right, y, durationMs)
     }
 
+    /** Taps the "next" side of a story, away from its header, reply box and most stickers. */
+    suspend fun tapNextStory(width: Int, height: Int, mirrored: Boolean): Boolean {
+        val x = width * if (mirrored) 0.08f else 0.92f
+        return swipe(x, height * 0.45f, x, height * 0.45f + 1f, 50)
+    }
+
     /** False when Android rejected the gesture or a real touch cancelled it. */
     private suspend fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long): Boolean =
         suspendCancellableCoroutine { cont ->

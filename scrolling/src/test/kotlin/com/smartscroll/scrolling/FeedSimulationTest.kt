@@ -266,4 +266,15 @@ class FeedSimulationTest {
         }
         assertTrue(left); assertEquals(3, swipes)
     }
+
+    @Test fun liveBroadcastMovesOnAfterItsOwnTime() {
+        for (type in listOf(ContentType.VIDEO, ContentType.UNKNOWN, ContentType.LOADING)) {
+            val e = AutoScrollEngine()
+            // The badge fades out after three seconds.
+            fun at(now: Long, post: Long = 1) = e.process(EngineInput(now, Platform.TIKTOK, true, detection = DetectionResult(type, 80, post), isLive = now <= 3_000), ScrollConfig())
+            assertTrue((0L..14_800L step 200).all { at(it).command == ScrollCommand.NONE })
+            assertEquals(ScrollCommand.NEXT_POST, at(15_000).command)
+            assertNotEquals("next post is not live", Phase.WATCHING_LIVE, at(15_400, post = 2).phase)
+        }
+    }
 }

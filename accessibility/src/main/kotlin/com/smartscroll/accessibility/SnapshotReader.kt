@@ -61,6 +61,7 @@ internal class SnapshotReader {
             clickable = n.isClickable,
             scrollable = n.isScrollable,
             editable = isPrivate,
+            focused = n.isFocused,
             canScrollForward = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD in actions,
             canScrollBackward = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD in actions,
             rowCount = collection?.rowCount ?: -1,

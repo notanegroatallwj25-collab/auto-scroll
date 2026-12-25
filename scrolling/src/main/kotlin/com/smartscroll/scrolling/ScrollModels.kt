@@ -17,6 +17,8 @@ data class ScrollConfig(
     val videoFixedMs: Long = 15_000,
     /** Used by WATCH_TO_END when the app exposes no playback position, or it stops moving. */
     val videoMaxMs: Long = 90_000,
+    /** Time on a live broadcast. */
+    val liveMs: Long = 15_000,
     /** Null: stay on unrecognised posts until the user scrolls. */
     val unsureAfterMs: Long? = null,
     val platforms: Set<Platform> = Platform.entries.toSet(),
@@ -26,7 +28,7 @@ enum class ScrollCommand { NONE, NEXT_POST, NEXT_PHOTO, NEXT_PHOTO_REVERSED, GO_
 
 enum class Phase {
     STOPPED, PAUSED, WAITING_FOR_APP, WAITING_FOR_FEED, USER_ACTIVE, LOADING,
-    ANALYSING, VIEWING_PHOTO, BROWSING_CAROUSEL, WATCHING_VIDEO, SCROLLING, STALLED,
+    ANALYSING, VIEWING_PHOTO, BROWSING_CAROUSEL, WATCHING_VIDEO, WATCHING_LIVE, WAITING_FOR_STORY, WATCHING_STORIES, SCROLLING, STALLED,
 }
 
 sealed interface ScrollEvent {
@@ -51,6 +53,8 @@ data class EngineInput(
     /** Changes whenever a horizontal movement or a full picture change was observed. */
     val horizontalToken: Long = 0,
     val videoProgress: Float? = null,
+    /** The post is a live broadcast. */
+    val isLive: Boolean = false,
     /** The video was seen starting over. */
     val videoLooped: Boolean = false,
     /** Time of the last manual touch, or null. */

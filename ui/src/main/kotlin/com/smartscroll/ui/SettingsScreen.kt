@@ -50,6 +50,10 @@ internal fun SettingsScreen(settings: UserSettings, onChange: ((UserSettings) ->
             Hint("Only a safety limit, for videos whose ending can't be detected.")
         }
     }
+    Group("TikTok LIVE") {
+        Hint("Live broadcasts never end, so SmartScroll moves on after this time.")
+        SecondsField("Seconds per LIVE", settings.liveSeconds) { v -> onChange { it.copy(liveSeconds = v) } }
+    }
     Group("Ads") {
         SwitchRow("Skip ads", "Moves on only when a post is clearly labelled as an ad.", settings.skipAds) { v ->
             onChange { it.copy(skipAds = v) }

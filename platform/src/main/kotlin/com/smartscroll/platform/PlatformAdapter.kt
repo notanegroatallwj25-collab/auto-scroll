@@ -20,6 +20,9 @@ abstract class BasePlatformAdapter(final override val platform: Platform) : Plat
     /** Returns the feed area, or null when this screen is not the short-video feed. */
     protected abstract fun findFeed(s: ScreenSnapshot): Bounds?
 
+    /** Whether the post on screen is a live broadcast. */
+    protected open fun isLive(s: ScreenSnapshot): Boolean = false
+
     /** Extra signals only this app provides. */
     protected open fun extraSignals(s: ScreenSnapshot): List<Signal> = emptyList()
 
@@ -99,6 +102,7 @@ abstract class BasePlatformAdapter(final override val platform: Platform) : Plat
             videoProgress = progress,
             videoPositions = positions,
             labelledNodes = labelled,
+            isLive = isLive(snapshot),
         )
     }
 

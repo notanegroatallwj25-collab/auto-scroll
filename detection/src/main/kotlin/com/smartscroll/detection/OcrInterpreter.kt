@@ -8,7 +8,7 @@ import com.smartscroll.platform.SignalKind
 /** A recognised line. [centerY] is relative to the screen, 0..1. */
 data class OcrLine(val text: String, val centerY: Float)
 
-data class OcrEvidence(val signals: List<Signal>, val page: PageInfo?)
+data class OcrEvidence(val signals: List<Signal>, val page: PageInfo?, val isLive: Boolean = false)
 
 /**
  * Text drawn inside a video can say anything, so OCR signals are deliberately weak: on their own they
@@ -35,6 +35,6 @@ object OcrInterpreter {
         }
         // Only the strongest ad clue counts, so several words inside a video cannot add up to an ad.
         val ad = signals.filter { it.kind == SignalKind.AD }.maxByOrNull { it.weight }
-        return OcrEvidence((signals.filter { it.kind != SignalKind.AD } + listOfNotNull(ad)).distinctBy { it.reason }, page)
+        return OcrEvidence((signals.filter { it.kind != SignalKind.AD } + listOfNotNull(ad)).distinctBy { it.reason }, page, texts.any(Lexicon::isLiveInvitation))
     }
 }

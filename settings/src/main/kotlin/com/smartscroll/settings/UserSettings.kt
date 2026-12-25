@@ -17,6 +17,7 @@ data class UserSettings(
     val videoMode: VideoMode = VideoMode.WATCH_TO_END,
     val videoSeconds: Int = 15,
     val videoMaxSeconds: Int = 90,
+    val liveSeconds: Int = 15,
     val scrollWhenUnsure: Boolean = false,
     val speed: ScrollSpeed = ScrollSpeed.NORMAL,
     val platforms: Set<Platform> = Platform.entries.toSet(),
@@ -31,6 +32,7 @@ data class UserSettings(
         videoMode = videoMode,
         videoFixedMs = videoSeconds * 1_000L,
         videoMaxMs = videoMaxSeconds * 1_000L,
+        liveMs = liveSeconds * 1_000L,
         unsureAfterMs = if (scrollWhenUnsure) UNSURE_SECONDS * 1_000L else null,
         platforms = platforms,
     )

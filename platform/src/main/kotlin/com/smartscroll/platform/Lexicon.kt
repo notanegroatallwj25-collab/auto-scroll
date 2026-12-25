@@ -52,6 +52,18 @@ object Lexicon {
     val viewButton = callToAction + words("View", "View now", "Voir", "Ver", "Ansehen", "Görüntüle")
     val closeButton = words("Close", "Fermer", "Cerrar", "Fechar", "Schließen", "Chiudi", "Kapat", "Replay")
 
+    /** Sentences that appear only on a live broadcast in the feed. */
+    private val liveInvitation = words(
+        "Tap to watch LIVE", "Watch LIVE", "LIVE now", "Join LIVE", "Tap to join LIVE",
+        "انقر لمشاهدة البث المباشر", "اضغط لمشاهدة البث المباشر", "شاهد البث المباشر", "مباشر الآن", "بث مباشر الآن",
+        "Regarder le LIVE", "Ver LIVE", "LIVE ansehen", "LIVE izle", "CANLI izle",
+    )
+    private val liveBadge = words("LIVE", "مباشر", "بث مباشر", "CANLI", "EN DIRECT", "EN VIVO")
+
+    /** Short labels only, so a caption that mentions a live event does not count. */
+    fun isLiveInvitation(text: String) = text.length <= 45 && liveInvitation.any { it in text }
+    fun isLiveBadge(text: String) = text in liveBadge
+
     val loading = words("Loading", "Loading…", "Loading...", "جارٍ التحميل", "جاري التحميل", "Chargement", "Cargando", "Wird geladen")
 
     private val photoWord = words(

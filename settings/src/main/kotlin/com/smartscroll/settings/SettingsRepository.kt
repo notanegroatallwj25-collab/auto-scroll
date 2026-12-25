@@ -34,6 +34,7 @@ class SettingsRepository(context: Context) {
             p[VIDEO_MODE] = s.videoMode.name
             p[VIDEO] = s.videoSeconds.coerceIn(UserSettings.SECONDS_RANGE)
             p[VIDEO_MAX] = s.videoMaxSeconds.coerceIn(UserSettings.SECONDS_RANGE)
+            p[LIVE] = s.liveSeconds.coerceIn(UserSettings.SECONDS_RANGE)
             p[UNSURE] = s.scrollWhenUnsure
             p[SPEED] = s.speed.name
             p[PLATFORMS] = s.platforms.map { it.name }.toSet()
@@ -50,6 +51,7 @@ class SettingsRepository(context: Context) {
             videoMode = VideoMode.entries.firstOrNull { it.name == p[VIDEO_MODE] } ?: d.videoMode,
             videoSeconds = p[VIDEO] ?: d.videoSeconds,
             videoMaxSeconds = p[VIDEO_MAX] ?: d.videoMaxSeconds,
+            liveSeconds = p[LIVE] ?: d.liveSeconds,
             scrollWhenUnsure = p[UNSURE] ?: d.scrollWhenUnsure,
             speed = ScrollSpeed.entries.firstOrNull { it.name == p[SPEED] } ?: d.speed,
             platforms = p[PLATFORMS]?.let { names -> Platform.entries.filter { it.name in names }.toSet() } ?: d.platforms,
@@ -63,6 +65,7 @@ class SettingsRepository(context: Context) {
         val CAROUSEL = booleanPreferencesKey("fast_carousel")
         val VIDEO_MODE = stringPreferencesKey("video_mode")
         val VIDEO = intPreferencesKey("video_seconds")
+        val LIVE = intPreferencesKey("live_seconds")
         val VIDEO_MAX = intPreferencesKey("video_fallback_seconds")
         val UNSURE = booleanPreferencesKey("scroll_when_unsure")
         val SPEED = stringPreferencesKey("speed")

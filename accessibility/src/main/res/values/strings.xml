@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="service_label">SmartScroll</string>
-    <string name="service_description">Scrolls TikTok, YouTube Shorts and Instagram Reels for you.\n\nWhile you have automation running, SmartScroll reads labels on the short-video screen and, on Android 11 or later, takes temporary screenshots to tell photos, carousels, videos and ads apart. It then swipes to the next post.\n\nEverything is processed on this phone. Screenshots are never saved or sent; the app has no internet permission. It does nothing in other apps, and never reads what you type.</string>
+    <string name="service_description">Scrolls TikTok, YouTube Shorts and Instagram Reels for you.\n\nWhile you have automation running, SmartScroll reads labels on the short-video screen and, on Android 11 or later, takes temporary screenshots to tell photos, carousels, videos and ads apart. It then swipes to the next post. If you start the story watcher, it opens and taps through Instagram or TikTok stories.\n\nEverything is processed on this phone. Screenshots are never saved or sent; the app has no internet permission. It does nothing in other apps, and never reads what you type.</string>
     <string name="service_summary">Automatic scrolling for short videos</string>
     <string name="overlay_pause">Pause auto scroll</string>
     <string name="overlay_resume">Resume auto scroll</string>
@@ -11,6 +11,10 @@
     <string name="overlay_carousel">Carousel</string>
     <string name="overlay_video">Video</string>
     <string name="overlay_video_left">Video %1$ds</string>
+    <string name="overlay_live">LIVE %1$ds</string>
+    <string name="overlay_open_story">Open a story</string>
+    <string name="overlay_stories">Stories</string>
+    <string name="stories_finished">Stories finished. SmartScroll stopped.</string>
     <string name="overlay_next">Next</string>
     <string name="overlay_loading">Loading</string>
     <string name="overlay_you">Your turn</string>

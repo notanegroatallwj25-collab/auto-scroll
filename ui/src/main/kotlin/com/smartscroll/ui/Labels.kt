@@ -29,6 +29,9 @@ internal fun statusLabel(run: RunState, live: LiveStatus) = when (run) {
         Phase.VIEWING_PHOTO -> "Showing a photo"
         Phase.BROWSING_CAROUSEL -> "Browsing a carousel"
         Phase.WATCHING_VIDEO -> "Playing a video"
+        Phase.WATCHING_LIVE -> "Watching a LIVE"
+        Phase.WAITING_FOR_STORY -> "Open the first story to begin"
+        Phase.WATCHING_STORIES -> "Going through stories"
         Phase.SCROLLING -> "Moving to the next post"
         Phase.STALLED -> "The feed stopped responding. Swipe once to continue"
     }

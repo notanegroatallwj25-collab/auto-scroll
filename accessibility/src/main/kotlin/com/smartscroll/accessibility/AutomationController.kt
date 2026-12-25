@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.update
 
 enum class RunState { STOPPED, RUNNING, PAUSED }
 
+enum class RunMode { FEED, STORIES }
+
 data class LiveStatus(
     val phase: Phase = Phase.STOPPED,
     val platform: Platform? = null,
@@ -40,9 +42,14 @@ object AutomationController {
     /** Structure of the last inspected screen with all text removed, for tuning the adapters. */
     val layoutReport: StateFlow<String?> = _layoutReport.asStateFlow()
 
+    /** What a run does; fixed until the next [start]. */
+    @Volatile var mode = RunMode.FEED
+        private set
+
     /** Returns false when the Accessibility Service is not enabled. */
-    fun start(): Boolean {
+    fun start(mode: RunMode = RunMode.FEED): Boolean {
         if (!_connected.value) return false
+        this.mode = mode
         _runState.value = RunState.RUNNING
         return true
     }

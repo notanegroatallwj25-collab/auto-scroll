@@ -21,6 +21,7 @@ data class UiNode(
     val clickable: Boolean = false,
     val scrollable: Boolean = false,
     val editable: Boolean = false,
+    val focused: Boolean = false,
     val canScrollForward: Boolean = false,
     val canScrollBackward: Boolean = false,
     val rowCount: Int = -1,

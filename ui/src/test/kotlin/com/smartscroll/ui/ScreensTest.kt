@@ -124,4 +124,20 @@ class ScreensTest {
         rule.onNodeWithText("Agree and open Accessibility settings").performScrollTo().assertIsDisplayed()
         shot("access_dark")
     }
+
+    @Test fun storyButtonsStartTheChosenApp() {
+        val chosen = mutableListOf<Platform>()
+        rule.setContent {
+            SmartScrollTheme(dark = false) {
+                Shell(Tab.HOME, {}) {
+                    HomeScreen(RunState.STOPPED, LiveStatus(), UserSettings(), AccessState.ON, Platform.entries.toSet(), {}, {}, {}, {}, { chosen += it })
+                }
+            }
+        }
+        rule.onNodeWithText("TikTok stories").performScrollTo()
+        shot("home_stories")
+        rule.onNodeWithText("Instagram stories").performScrollTo().performClick()
+        rule.onNodeWithText("TikTok stories").performScrollTo().performClick()
+        assertEquals(listOf(Platform.INSTAGRAM_REELS, Platform.TIKTOK), chosen)
+    }
 }

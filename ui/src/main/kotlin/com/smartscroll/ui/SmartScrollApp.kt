@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smartscroll.accessibility.AutomationController
+import com.smartscroll.accessibility.RunMode
 import com.smartscroll.accessibility.RunState
 import com.smartscroll.platform.Platform
 import com.smartscroll.settings.SettingsRepository
@@ -98,6 +99,10 @@ fun SmartScrollApp() {
                 onOpenSettings = { tab = Tab.SETTINGS },
                 onOpenAccess = { tab = Tab.ACCESS },
                 onLaunch = { p -> context.launchIntent(p)?.let(context::startSafely) },
+                onWatchStories = { p ->
+                    if (AutomationController.start(RunMode.STORIES)) context.launchIntent(p)?.let(context::startSafely)
+                    else tab = Tab.ACCESS
+                },
             )
             Tab.SETTINGS -> SettingsScreen(settings) { change -> scope.launch { settingsRepo.update(change) } }
             Tab.STATISTICS -> StatisticsScreen(

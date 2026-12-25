@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.smartscroll.accessibility.LiveStatus
 import com.smartscroll.accessibility.RunState
 import com.smartscroll.platform.Platform
+import com.smartscroll.platform.StoryAdapter
 import com.smartscroll.scrolling.VideoMode
 import com.smartscroll.settings.UserSettings
 
@@ -51,6 +52,7 @@ internal fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenAccess: () -> Unit,
     onLaunch: (Platform) -> Unit,
+    onWatchStories: (Platform) -> Unit = {},
 ) = Page("SmartScroll") {
     if (access != AccessState.ON) {
         val stopped = access == AccessState.STOPPED
@@ -87,6 +89,16 @@ internal fun HomeScreen(
         Fact("Ads", if (settings.skipAds) "Skipped" else "Shown")
         Fact("Detected app", live.platform?.displayName ?: "None yet")
         TextButton(onOpenSettings, contentPadding = PaddingValues(0.dp)) { Text("Change settings") }
+    }
+
+    val storyApps = StoryAdapter.platforms.filter { it in settings.platforms && it in installed }
+    if (storyApps.isNotEmpty()) Group("Watch all stories") {
+        storyApps.forEach { p ->
+            OutlinedButton({ onWatchStories(p) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = run == RunState.STOPPED) {
+                Text(if (p == Platform.TIKTOK) "TikTok stories" else "Instagram stories")
+            }
+        }
+        Hint("Taps through stories, about one per second, and stops after the last one. If none opens by itself, open the first story. People can see that you viewed their story.")
     }
 
     Group("Open an app") {
