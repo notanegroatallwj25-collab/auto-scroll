@@ -18,6 +18,8 @@ data class UserSettings(
     val videoSeconds: Int = 15,
     val videoMaxSeconds: Int = 90,
     val liveSeconds: Int = 15,
+    /** Use smooth screen capture, which Android asks about on every start. */
+    val exactEndings: Boolean = false,
     val scrollWhenUnsure: Boolean = false,
     val speed: ScrollSpeed = ScrollSpeed.NORMAL,
     val platforms: Set<Platform> = Platform.entries.toSet(),

@@ -292,7 +292,7 @@ class AutoScrollEngine {
         if (end != null) return if (now >= end) next(input) else output(Phase.WATCHING_VIDEO, now - videoFrom, end - videoFrom)
         // Position known but too early to estimate the end, unless it stopped moving.
         if (progress != null && now - progressAt < config.videoMaxMs) return output(Phase.WATCHING_VIDEO)
-        val limit = if (progress == null && input.platform == Platform.TIKTOK) minOf(config.videoMaxMs, config.hiddenLengthMaxMs) else config.videoMaxMs
+        val limit = if (progress == null && input.platform != Platform.YOUTUBE_SHORTS) minOf(config.videoMaxMs, config.hiddenLengthMaxMs) else config.videoMaxMs
         // The limit is not when the video ends, so it is not shown as a countdown.
         return if (elapsed >= limit) next(input) else output(Phase.WATCHING_VIDEO, elapsed)
     }

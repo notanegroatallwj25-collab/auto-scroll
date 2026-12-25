@@ -46,8 +46,13 @@ internal fun SettingsScreen(settings: UserSettings, onChange: ((UserSettings) ->
         if (settings.videoMode == VideoMode.FIXED) {
             SecondsField("Seconds per video", settings.videoSeconds) { v -> onChange { it.copy(videoSeconds = v) } }
         } else {
+            SwitchRow(
+                "Exact video endings",
+                "Moves on about 3 seconds after a short video starts over. Android asks to allow screen capture each time you press Start. Nothing is recorded or sent.",
+                settings.exactEndings,
+            ) { v -> onChange { it.copy(exactEndings = v) } }
             SecondsField("Longest time in seconds", settings.videoMaxSeconds) { v -> onChange { it.copy(videoMaxSeconds = v) } }
-            Hint("Only a safety limit, for videos whose ending can't be detected. TikTok videos that hide their length stay 35 seconds at most.")
+            Hint("Only a safety limit, for videos whose ending can't be detected. TikTok and Instagram videos that hide their length stay 35 seconds at most.")
         }
     }
     Group("TikTok LIVE") {

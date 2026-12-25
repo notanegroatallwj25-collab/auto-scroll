@@ -35,6 +35,7 @@ class SettingsRepository(context: Context) {
             p[VIDEO] = s.videoSeconds.coerceIn(UserSettings.SECONDS_RANGE)
             p[VIDEO_MAX] = s.videoMaxSeconds.coerceIn(UserSettings.SECONDS_RANGE)
             p[LIVE] = s.liveSeconds.coerceIn(UserSettings.SECONDS_RANGE)
+            p[EXACT] = s.exactEndings
             p[UNSURE] = s.scrollWhenUnsure
             p[SPEED] = s.speed.name
             p[PLATFORMS] = s.platforms.map { it.name }.toSet()
@@ -52,6 +53,7 @@ class SettingsRepository(context: Context) {
             videoSeconds = p[VIDEO] ?: d.videoSeconds,
             videoMaxSeconds = p[VIDEO_MAX] ?: d.videoMaxSeconds,
             liveSeconds = p[LIVE] ?: d.liveSeconds,
+            exactEndings = p[EXACT] ?: d.exactEndings,
             scrollWhenUnsure = p[UNSURE] ?: d.scrollWhenUnsure,
             speed = ScrollSpeed.entries.firstOrNull { it.name == p[SPEED] } ?: d.speed,
             platforms = p[PLATFORMS]?.let { names -> Platform.entries.filter { it.name in names }.toSet() } ?: d.platforms,
@@ -67,6 +69,7 @@ class SettingsRepository(context: Context) {
         val VIDEO = intPreferencesKey("video_seconds")
         val LIVE = intPreferencesKey("live_seconds")
         val VIDEO_MAX = intPreferencesKey("video_fallback_seconds")
+        val EXACT = booleanPreferencesKey("exact_endings")
         val UNSURE = booleanPreferencesKey("scroll_when_unsure")
         val SPEED = stringPreferencesKey("speed")
         val PLATFORMS = stringSetPreferencesKey("platforms")

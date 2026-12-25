@@ -142,6 +142,50 @@ class DetectionTest {
         }
     }
 
+    @Test fun smoothPicturesShowARestartWithinSeconds() {
+        for (length in listOf(4_300L, 7_130L, 14_270L, 29_900L)) {
+            val d = RestartDetector()
+            var t = 700L
+            var found: Long? = null
+            while (t < 60_000 && found == null) { found = d.add(scene(t % length)); t += RestartDetector.STEP_MS }
+            assertTrue("length $length seen at $t", t in length..length + 4_500)
+            assertEquals(length.toFloat(), found!!.toFloat(), 130f)
+        }
+    }
+
+    @Test fun smoothPicturesGiveNoFalseRestart() {
+        val moving = RestartDetector(); val still = RestartDetector()
+        for (t in 700L..60_000L step RestartDetector.STEP_MS) {
+            assertNull(moving.add(scene(t))); assertNull(still.add(scene(1)))
+        }
+    }
+
+    /** The same two backgrounds return, but the person in front never moves the same way twice. */
+    @Test fun talkingPersonIsNotARestart() {
+        fun picture(seed: Int, t: Long): LumaFrame {
+            val r = kotlin.random.Random(seed)
+            fun sway() = (0 until 5).sumOf { r.nextDouble(0.5, 3.0) * kotlin.math.sin(r.nextDouble(0.8, 5.0) * t / 1000 + r.nextDouble(6.3)) }
+            val cx = 24 + sway(); val cy = 43 + sway() / 2
+            val background = scene(if (t / 4_000 % 2 == 0L) 1_000L + seed else 25_000L + seed)
+            return LumaFrame(48, 96, background.luma.copyOf().also { l ->
+                for (y in 25 until 62) for (x in 8 until 40) {
+                    val dx = (x - cx) / 8; val dy = (y - cy) / 16
+                    if (dx * dx + dy * dy < 1) l[y * 48 + x] = 240
+                }
+            })
+        }
+        var early = 0
+        for (seed in 1..40) {
+            val long = RestartDetector()
+            if ((700L..32_000L step RestartDetector.STEP_MS).any { long.add(picture(seed, it)) != null }) early++
+            val short = RestartDetector()
+            val seen = (700L..40_000L step RestartDetector.STEP_MS).firstOrNull { short.add(picture(seed, it % 9_410)) != null }
+            assertTrue("seed $seed seen at $seen", seen != null && seen < 9_410 + 6_000)
+            if (seen!! < 9_410) early++
+        }
+        assertTrue("$early of 80 left too early", early <= 2)
+    }
+
     /** An interview that keeps cutting back to the same still shot has not started over. */
     @Test fun returningShotIsNotALoop() {
         val d = LoopDetector()

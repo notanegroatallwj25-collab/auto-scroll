@@ -53,6 +53,7 @@ internal fun HomeScreen(
     onOpenAccess: () -> Unit,
     onLaunch: (Platform) -> Unit,
     onWatchStories: (Platform) -> Unit = {},
+    onExactEndings: () -> Unit = {},
 ) = Page("SmartScroll") {
     if (access != AccessState.ON) {
         val stopped = access == AccessState.STOPPED
@@ -81,6 +82,11 @@ internal fun HomeScreen(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
+    }
+
+    if (!settings.exactEndings && settings.videoMode != VideoMode.FIXED && access == AccessState.ON) Group("Do short videos repeat?") {
+        Hint("TikTok and Instagram hide how long short videos are. With exact endings, SmartScroll sees when one starts over. Android then asks to allow screen capture each time you press Start. Nothing is recorded or sent.")
+        Button(onExactEndings) { Text("Turn on exact endings") }
     }
 
     Group {

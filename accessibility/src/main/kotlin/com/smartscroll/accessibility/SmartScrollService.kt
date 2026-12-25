@@ -15,6 +15,7 @@ import com.smartscroll.detection.LoopDetector
 import com.smartscroll.detection.MotionAnalyzer
 import com.smartscroll.detection.OcrEvidence
 import com.smartscroll.detection.OcrInterpreter
+import com.smartscroll.detection.RestartDetector
 import com.smartscroll.detection.SmartDetectionEngine
 import com.smartscroll.detection.VisualEvidence
 import com.smartscroll.platform.Bounds
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -75,6 +77,12 @@ class SmartScrollService : AccessibilityService() {
     private lateinit var overlay: FloatingControl
     private lateinit var gestures: GestureExecutor
     private lateinit var sampler: ScreenSampler
+
+    /** Changes whenever earlier pictures stop belonging to what is on screen. */
+    private val sequence = AtomicInteger()
+    /** The sequence in which a restart was seen, and the video length found. */
+    @Volatile private var restart: Pair<Int, Long>? = null
+    @Volatile private var onFeed = false
 
     // Confined to worker.
     private val reader = SnapshotReader()
@@ -177,6 +185,7 @@ class SmartScrollService : AccessibilityService() {
         lastTouch.set(NEVER)
         lastTickAt = SystemClock.uptimeMillis()
         lastSaveAt = lastTickAt
+        val watcher = if (watchStories) null else scope?.launch(Dispatchers.Default) { watchForRestarts() }
         try {
             while (scope?.isActive == true) {
                 try {
@@ -190,9 +199,39 @@ class SmartScrollService : AccessibilityService() {
                 delay(TICK_MS)
             }
         } finally {
+            watcher?.cancel()
             sampling?.cancel()
             reader.clear()
             withContext(NonCancellable) { save() }
+        }
+    }
+
+    /** Runs beside the main loop, because comparing pictures needs an even rhythm. */
+    private suspend fun watchForRestarts() {
+        val detector = RestartDetector()
+        var current = -1
+        var next = SystemClock.uptimeMillis()
+        while (true) {
+            next += RestartDetector.STEP_MS
+            delay((next - SystemClock.uptimeMillis()).coerceAtLeast(1))
+            val frame = ScreenFrames.latest
+            val wanted = sequence.get()
+            if (wanted != current || frame == null || !onFeed) {
+                current = wanted
+                detector.reset()
+                next = SystemClock.uptimeMillis()
+                continue
+            }
+            if (restart?.first == current) continue
+            val (w, h) = screenSize()
+            val visible = overlayBounds?.let { frame.mask(it, w, h) } ?: frame
+            var length = detector.add(visible)
+            // After a hiccup the same picture fills the gap, so the rhythm stays even.
+            while (length == null && SystemClock.uptimeMillis() - next >= RestartDetector.STEP_MS) {
+                next += RestartDetector.STEP_MS
+                length = detector.add(visible)
+            }
+            if (length != null) restart = current to length
         }
     }
 
@@ -203,6 +242,7 @@ class SmartScrollService : AccessibilityService() {
         val observation = (if (root != null && platform != null) observe(root, platform, now) else null)
             ?.let { it.copy(videoProgress = progress.filter(it.videoPositions, now)) }
 
+        onFeed = observation?.isFeed == true && !observation.isBlocked
         var detection: DetectionResult? = null
         if (observation?.isFeed == true && !observation.isBlocked) {
             // Ignore the tail of the animation that brought this post in.
@@ -222,7 +262,9 @@ class SmartScrollService : AccessibilityService() {
             loopTouch = lastTouch.get()
             loops.reset()
             looped = false
+            sequence.incrementAndGet()
         }
+        if (restart?.first == sequence.get() && observation?.videoProgress == null) looped = true
         val output = engine.process(
             EngineInput(
                 nowMs = now,
@@ -330,6 +372,7 @@ class SmartScrollService : AccessibilityService() {
         motion.reset()
         loops.reset()
         looped = false
+        sequence.incrementAndGet()
     }
 
     /** Screenshots cost battery, so they are taken only while the answer is open or can still change. */
@@ -340,7 +383,7 @@ class SmartScrollService : AccessibilityService() {
         val wantsText = now - postSince > 800 && ((adDoubt && !ocrAdDone) || (observation.labelledNodes < 4 && !ocrDone))
         val interval = when (detection.mediaType) {
             // Without a playback position, keep looking for the moment the video starts over.
-            ContentType.VIDEO -> if (wantsText) SAMPLE_MS else if (observation.videoProgress == null && !looped) 1_000L else return
+            ContentType.VIDEO -> if (wantsText) SAMPLE_MS else if (observation.videoProgress == null && !looped && ScreenFrames.latest == null) 1_000L else return
             // Keep checking photos: a slow video may start playing after its poster image.
             ContentType.SINGLE_IMAGE -> 900L
             else -> SAMPLE_MS
@@ -424,7 +467,7 @@ class SmartScrollService : AccessibilityService() {
         if (summary != lastSummary || output.command != ScrollCommand.NONE || now - lastLogAt > 5_000) {
             lastLogAt = now
             lastSummary = summary
-            Log.i(TAG, "$summary post=${detection?.postId} photos=${observation?.photoCount} more=${observation?.carouselCanAdvance} position=${observation?.videoProgress} live=${observation?.isLive == true || ocr?.isLive == true} looped=$looped ${loops.evidence.orEmpty()} watched=${output.elapsedMs} left=${output.totalMs?.let { it - output.elapsedMs }} command=${output.command}") // never contains post content
+            Log.i(TAG, "$summary post=${detection?.postId} photos=${observation?.photoCount} more=${observation?.carouselCanAdvance} position=${observation?.videoProgress} live=${observation?.isLive == true || ocr?.isLive == true} smooth=${ScreenFrames.latest != null} looped=$looped ${restart?.takeIf { it.first == sequence.get() }?.let { "restart=${it.second}ms" } ?: loops.evidence.orEmpty()} watched=${output.elapsedMs} left=${output.totalMs?.let { it - output.elapsedMs }} command=${output.command}") // never contains post content
         }
         for (event in output.events) {
             unsaved += event

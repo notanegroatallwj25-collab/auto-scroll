@@ -40,6 +40,7 @@ internal fun AccessScreen(
         Text("Reads the labels on TikTok, YouTube Shorts and Instagram Reels screens, only while auto scroll is on.")
         Text("Takes temporary screenshots to tell photos from videos. They are analysed on this phone and discarded at once.")
         Text("Swipes to the next photo or post, and goes back if a swipe opens a profile by mistake.")
+        Text("If you turn on exact video endings, watches the screen continuously while auto scroll runs. Only the newest tiny picture is kept, in memory.")
         Text("Opens and taps through Instagram or TikTok stories, only when you start the story watcher.")
     }
     Group("What it never does") {

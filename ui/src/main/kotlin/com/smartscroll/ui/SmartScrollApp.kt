@@ -1,16 +1,22 @@
 package com.smartscroll.ui
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -34,7 +40,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smartscroll.accessibility.AutomationController
 import com.smartscroll.accessibility.RunMode
 import com.smartscroll.accessibility.RunState
+import com.smartscroll.accessibility.ScreenCaptureService
 import com.smartscroll.platform.Platform
+import com.smartscroll.scrolling.VideoMode
 import com.smartscroll.settings.SettingsRepository
 import com.smartscroll.settings.UserSettings
 import com.smartscroll.statistics.Statistics
@@ -86,6 +94,14 @@ fun SmartScrollApp() {
         waited -> AccessState.STOPPED
         else -> AccessState.ON
     }
+    // Android shows its own question; without a yes SmartScroll runs as before.
+    val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (AutomationController.start()) {
+            val data = result.data
+            if (result.resultCode == Activity.RESULT_OK && data != null) ScreenCaptureService.start(context, result.resultCode, data)
+            else Toast.makeText(context, "Started without exact video endings", Toast.LENGTH_LONG).show()
+        }
+    }
     BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
 
     Shell(tab, { tab = it }) {
@@ -94,7 +110,9 @@ fun SmartScrollApp() {
                 run, live, settings, access, installed,
                 onStartStop = {
                     if (run != RunState.STOPPED) AutomationController.stop()
-                    else if (!AutomationController.start()) tab = Tab.ACCESS
+                    else if (!connected) tab = Tab.ACCESS
+                    else if (settings.exactEndings && settings.videoMode != VideoMode.FIXED) capture.launch(context.captureQuestion())
+                    else AutomationController.start()
                 },
                 onOpenSettings = { tab = Tab.SETTINGS },
                 onOpenAccess = { tab = Tab.ACCESS },
@@ -103,6 +121,7 @@ fun SmartScrollApp() {
                     if (AutomationController.start(RunMode.STORIES)) context.launchIntent(p)?.let(context::startSafely)
                     else tab = Tab.ACCESS
                 },
+                onExactEndings = { scope.launch { settingsRepo.update { it.copy(exactEndings = true) } } },
             )
             Tab.SETTINGS -> SettingsScreen(settings) { change -> scope.launch { settingsRepo.update(change) } }
             Tab.STATISTICS -> StatisticsScreen(
@@ -155,6 +174,12 @@ private fun Context.isServiceEnabled(): Boolean =
     getSystemService(AccessibilityManager::class.java)
         .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
         .any { it.resolveInfo.serviceInfo.packageName == packageName }
+
+private fun Context.captureQuestion(): Intent {
+    val manager = getSystemService(MediaProjectionManager::class.java)
+    return if (Build.VERSION.SDK_INT >= 34) manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+    else manager.createScreenCaptureIntent()
+}
 
 private fun Context.launchIntent(p: Platform): Intent? =
     p.packages.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }

@@ -15,6 +15,9 @@
     <string name="overlay_open_story">Open a story</string>
     <string name="overlay_stories">Stories</string>
     <string name="stories_finished">Stories finished. SmartScroll stopped.</string>
+    <string name="capture_channel">Exact video endings</string>
+    <string name="capture_title">SmartScroll is watching for video endings</string>
+    <string name="capture_text">Nothing is recorded or sent. Stops with auto scroll.</string>
     <string name="overlay_next">Next</string>
     <string name="overlay_loading">Loading</string>
     <string name="overlay_you">Your turn</string>

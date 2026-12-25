@@ -17,7 +17,7 @@ data class ScrollConfig(
     val videoFixedMs: Long = 15_000,
     /** Used by WATCH_TO_END when the app exposes no playback position, or it stops moving. */
     val videoMaxMs: Long = 90_000,
-    /** TikTok hides its bar on short videos only, so without a moving bar a lower limit is enough. */
+    /** TikTok and Instagram hide the bar on short videos only, so without a moving bar a lower limit is enough. */
     val hiddenLengthMaxMs: Long = 35_000,
     /** Time on a live broadcast. */
     val liveMs: Long = 15_000,

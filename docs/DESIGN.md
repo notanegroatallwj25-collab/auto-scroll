@@ -40,7 +40,9 @@ At 80% confidence on two consecutive looks the post is skipped. OCR is capped be
 1. The app's playback position. YouTube speaks it as text. TikTok also keeps bars that never move, so only a moving one is trusted.
 2. An estimate from how fast the position moved before the bar was hidden.
 3. Loop detection: recent pictures match an earlier stretch, so the clip started over (Android 11+).
-4. A configurable safety limit, 90 seconds by default. On TikTok it is at most 35 seconds when no bar moves; in our logs only short videos did that.
+4. A configurable safety limit, 90 seconds by default. On TikTok and Instagram it is at most 35 seconds when no bar moves; in our logs only short videos did that.
+
+Optional exact endings replace step 3: screen capture (MediaProjection, confirmed by the user on every start) gives 8 thumbnails a second. A restart repeats the same frames, so it is seen about 3 seconds later, in simulations and for two TikTok videos on one phone (Android 11). One picture a second, the limit on Android 11 without this, often needs two or three repeats of a 7-second video.
 - **Limit:** loop detection usually reacts about 5 seconds after the restart, sometimes 15, cannot judge nearly static videos, and could mistake a repetitive scene for a loop.
 
 ## TikTok LIVE

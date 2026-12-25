@@ -140,4 +140,19 @@ class ScreensTest {
         rule.onNodeWithText("TikTok stories").performScrollTo().performClick()
         assertEquals(listOf(Platform.INSTAGRAM_REELS, Platform.TIKTOK), chosen)
     }
+
+    @Test fun exactEndingsAreOfferedUntilTurnedOn() {
+        var settings by mutableStateOf(UserSettings())
+        rule.setContent {
+            SmartScrollTheme(dark = false) {
+                Shell(Tab.HOME, {}) {
+                    HomeScreen(RunState.STOPPED, LiveStatus(), settings, AccessState.ON, Platform.entries.toSet(), {}, {}, {}, {}, {}, { settings = settings.copy(exactEndings = true) })
+                }
+            }
+        }
+        rule.onNodeWithText("Turn on exact endings").performScrollTo()
+        shot("home_exact")
+        rule.onNodeWithText("Turn on exact endings").performClick()
+        rule.onNodeWithText("Turn on exact endings").assertDoesNotExist()
+    }
 }
