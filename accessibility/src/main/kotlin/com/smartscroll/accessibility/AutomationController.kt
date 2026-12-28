@@ -26,7 +26,8 @@ data class Decision(val timeMs: Long, val platform: Platform, val type: ContentT
 
 /**
  * The only link between the UI and the service; both live in the same process.
- * Automation starts solely from [start] and never by itself, also not after a reboot.
+ * Automation starts solely from [start], never after a reboot. The service calls it only to continue a
+ * run that was cut short moments ago; see [RunMemory].
  */
 object AutomationController {
     private val _runState = MutableStateFlow(RunState.STOPPED)
@@ -66,9 +67,19 @@ object AutomationController {
         _runState.value = RunState.STOPPED
     }
 
-    internal fun setConnected(connected: Boolean) {
-        _connected.value = connected
-        if (!connected) stop()
+    private var service: Any? = null
+
+    internal fun connected(by: Any) {
+        service = by
+        _connected.value = true
+    }
+
+    /** Ignored when a newer service instance has already taken over. Main thread only, like [connected]. */
+    internal fun disconnected(by: Any) {
+        if (service !== by) return
+        service = null
+        _connected.value = false
+        stop()
     }
 
     internal fun publish(status: LiveStatus) {

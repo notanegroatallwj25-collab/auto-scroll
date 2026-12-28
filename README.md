@@ -18,13 +18,21 @@ If your user folder contains a space, set `robolectric.repo` in `local.propertie
 
 Signed APKs are on the repository's Releases page.
 
-1. Install over USB: `adb install -r SmartScroll-1.6.0.apk`. Opening the file on the phone can work too, but Google Play Protect may block it, because it blocks many apps that use Accessibility when they are opened as a file.
+1. Install over USB: `adb install -r SmartScroll-1.7.0.apk`. Opening the file on the phone can work too, but Google Play Protect may block it, because it blocks many apps that use Accessibility when they are opened as a file.
 2. In SmartScroll open **Access** and turn the service on. If Android 13+ shows "Restricted setting": App info > three-dot menu > Allow restricted settings.
 3. Press **Start Auto Scroll**, open a supported app and go to its short-video feed. Pause and stop are on the floating control.
 4. If short videos repeat before SmartScroll moves on, tap **Turn on exact endings** on the Home screen, then allow screen capture when Android asks after **Start Auto Scroll**.
 5. To go through all stories, press **Instagram stories** or **TikTok stories** on the Home screen. If no story opens by itself, open the first one. People can see that you viewed their story.
 
 **Xiaomi:** in Developer options also turn on "Install via USB", and confirm the prompt within about 10 seconds. Turn on Autostart, set Battery saver to No restrictions, and don't swipe SmartScroll away from recent apps: that stops its service.
+
+**If the phone keeps closing SmartScroll:** normally you must turn its Accessibility switch off and on by hand. To let SmartScroll do that itself, run this once with the phone connected (on Xiaomi, first turn on "USB debugging (Security settings)" in Developer options):
+
+```
+adb shell pm grant com.smartscroll.app android.permission.WRITE_SECURE_SETTINGS
+```
+
+This permission covers more system settings; SmartScroll uses it only for its own switch, and only while that switch is on. Undo it with `pm revoke` instead of `pm grant`.
 
 ## Privacy
 

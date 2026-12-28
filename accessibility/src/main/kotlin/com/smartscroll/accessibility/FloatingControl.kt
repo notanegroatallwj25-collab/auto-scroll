@@ -73,7 +73,7 @@ internal class FloatingControl(
                 MotionEvent.ACTION_MOVE -> {
                     params.x = startX + (e.rawX - downX).toInt()
                     params.y = startY + (e.rawY - downY).toInt()
-                    if (shown) windowManager.updateViewLayout(root, params)
+                    applyParams()
                 }
             }
             true
@@ -102,6 +102,7 @@ internal class FloatingControl(
     }
 
     fun update(text: String, paused: Boolean, keepScreenOn: Boolean) {
+        show() // tries again when Android refused it before
         if (status.text.toString() != text) status.text = text
         toggle.setImageResource(if (paused) R.drawable.ic_overlay_play else R.drawable.ic_overlay_pause)
         toggle.contentDescription = context.getString(if (paused) R.string.overlay_resume else R.string.overlay_pause)
@@ -110,8 +111,13 @@ internal class FloatingControl(
         val flags = if (keepScreenOn) params.flags or flag else params.flags and flag.inv()
         if (flags != params.flags) {
             params.flags = flags
-            if (shown) windowManager.updateViewLayout(root, params)
+            applyParams()
         }
+    }
+
+    /** The system may have removed the window already; that must not crash the service. */
+    private fun applyParams() {
+        if (shown) runCatching { windowManager.updateViewLayout(root, params) }
     }
 
     /** Area to ignore in screenshots, or null when hidden. */

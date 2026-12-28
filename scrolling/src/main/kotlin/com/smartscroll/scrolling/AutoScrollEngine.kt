@@ -41,6 +41,8 @@ class AutoScrollEngine {
     private var videoFrom = 0L
     private var unconfirmed = 0
     private var stalled = false
+    private var stalledAt = 0L
+    private var stallRetries = 0
     private var accepted = false
     private val events = mutableListOf<ScrollEvent>()
 
@@ -53,6 +55,7 @@ class AutoScrollEngine {
         reported = false
         unconfirmed = 0
         stalled = false
+        stallRetries = 0
         accepted = false
         restartTiming()
         forgetPlayback()
@@ -75,6 +78,7 @@ class AutoScrollEngine {
             pending = null
             lastPhotoSwipe = null
             stalled = false
+            stallRetries = 0
             unconfirmed = 0
             val browsing = carousel
             restartTiming()
@@ -90,7 +94,14 @@ class AutoScrollEngine {
 
         if (detection.postId != postId) beginPost(detection.postId)
         pending?.let { return awaitTransition(it, input, detection) }
-        if (stalled) return output(Phase.STALLED)
+        if (stalled) {
+            // Nobody may be watching, so try a single swipe now and then: after 15, 30, then every 60 seconds.
+            if (now - stalledAt < STALL_RETRY_MS shl stallRetries.coerceAtMost(2)) return output(Phase.STALLED)
+            stalled = false
+            stallRetries++
+            pending = Pending(input.verticalToken, false, now, MAX_ATTEMPTS)
+            return output(Phase.SCROLLING, command = ScrollCommand.NEXT_POST)
+        }
 
         // A badge may fade out, so a post once seen live stays live. Its picture can be anything,
         // including a spinner, which is why this comes before the content rules.
@@ -136,7 +147,10 @@ class AutoScrollEngine {
         reported = false
         stalled = false
         // A post id created by our own forgetPost proves nothing about the feed.
-        if (accepted) accepted = false else unconfirmed = 0
+        if (accepted) accepted = false else {
+            unconfirmed = 0
+            stallRetries = 0
+        }
         restartTiming()
         forgetPlayback()
     }
@@ -174,18 +188,19 @@ class AutoScrollEngine {
                 reported = false
                 restartTiming()
                 accepted = true
-                if (++unconfirmed >= MAX_UNCONFIRMED) stall() else output(Phase.ANALYSING).copy(forgetPost = true)
+                if (++unconfirmed >= MAX_UNCONFIRMED) stall(now) else output(Phase.ANALYSING).copy(forgetPost = true)
             }
             p.attempts < MAX_ATTEMPTS -> {
                 p.attempts++
                 p.sentAt = now
                 output(Phase.SCROLLING, command = ScrollCommand.NEXT_POST)
             }
-            else -> stall()
+            else -> stall(now)
         }
     }
 
-    private fun stall(): EngineOutput {
+    private fun stall(now: Long): EngineOutput {
+        stalledAt = now
         pending = null
         stalled = true
         return output(Phase.STALLED)
@@ -345,6 +360,7 @@ class AutoScrollEngine {
         const val TOUCH_GRACE_MS = 2_500L
         const val TRANSITION_TIMEOUT_MS = 2_500L
         const val MAX_ATTEMPTS = 3
+        private const val STALL_RETRY_MS = 15_000L
         private const val MOVED_TIMEOUT_MS = 1_400L
         private const val MAX_UNCONFIRMED = 8
         private const val MIN_CONFIDENCE = 70

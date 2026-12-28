@@ -57,10 +57,17 @@ Opens the first unseen Instagram story, or waits for you to open one, then taps 
 - **Limit:** stopping after the last story and opening the first one by itself are not confirmed on a device yet. On a screen it does not recognise it waits and never taps. Live broadcasts in the story row are not opened. A tap can hit a sticker placed at the very edge.
 
 ## Scrolling safety
-- No new swipe until the post changed. Three failed attempts stop scrolling until the user swipes.
+- No new swipe until the post changed. After three failed attempts it waits, then tries a single swipe after 15, 30 and then every 60 seconds.
 - A next post that is still loading is waited for, never skipped.
 - A touch pauses for 2.5 s after contact. Android reports only that a touch began, so holding a finger still for longer isn't noticed.
 - Comment sheets and text fields block scrolling.
+
+## Staying alive
+- While running, the service shows a notification (foreground service), so the phone is less likely to close it.
+- If it is closed anyway and Android reconnects it within two minutes, the run continues. Not after a stop, a pause or a phone restart. Exact endings do not come back, because Android must ask again.
+- `AccessibilityManager` lists only running services, so the switch is read from system settings. That tells "permission missing" from "service closed".
+- **Limit:** after a kill Android may refuse to reconnect until the switch is turned off and on. An app can do that itself only with `WRITE_SECURE_SETTINGS`, granted over USB.
+- **Limit:** none of this is confirmed on a device yet.
 
 ## Privacy
 - The app has no `INTERNET` permission; the OCR library's telemetry upload component is removed in `app/AndroidManifest.xml`.

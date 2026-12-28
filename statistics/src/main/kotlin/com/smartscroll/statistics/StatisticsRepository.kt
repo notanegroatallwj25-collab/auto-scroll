@@ -9,7 +9,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.smartscroll.detection.ContentType
 import com.smartscroll.scrolling.ScrollEvent
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.statisticsStore by preferencesDataStore(
     name = "statistics",
@@ -39,7 +41,7 @@ data class Statistics(
 class StatisticsRepository(context: Context) {
     private val store = context.applicationContext.statisticsStore
 
-    val statistics: Flow<Statistics> = store.data.map { p ->
+    val statistics: Flow<Statistics> = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map { p ->
         Statistics(p[POSTS] ?: 0, p[ADS] ?: 0, p[PHOTOS] ?: 0, p[CAROUSELS] ?: 0, p[VIDEOS] ?: 0, p[TIME] ?: 0)
     }
 

@@ -1,6 +1,11 @@
 package com.smartscroll.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -8,6 +13,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.smartscroll.detection.ContentType
 import com.smartscroll.detection.DetectionResult
 import com.smartscroll.detection.LiveProgress
@@ -37,6 +43,7 @@ import com.smartscroll.settings.UserSettings
 import com.smartscroll.statistics.Statistics
 import com.smartscroll.statistics.StatisticsRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,11 +51,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -72,6 +82,7 @@ class SmartScrollService : AccessibilityService() {
     @Volatile private var settings = UserSettings()
     @Volatile private var overlayBounds: Bounds? = null
 
+    private lateinit var memory: RunMemory
     private lateinit var statistics: StatisticsRepository
     private lateinit var power: PowerManager
     private lateinit var overlay: FloatingControl
@@ -112,9 +123,15 @@ class SmartScrollService : AccessibilityService() {
     private var lastLogAt = 0L
 
     override fun onServiceConnected() {
-        scope?.cancel()
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        release() // Android may connect the same instance again
+        // A crash would end the run and make Android give up on the service.
+        val s = CoroutineScope(
+            SupervisorJob() + Dispatchers.Main.immediate +
+                CoroutineExceptionHandler { _, e -> Log.e(TAG, "Background work failed", e) },
+        )
         scope = s
+        memory = RunMemory(this)
+        val interrupted = memory.interrupted() // read before the first STOPPED below clears it
         power = getSystemService(PowerManager::class.java)
         statistics = StatisticsRepository(this)
         gestures = GestureExecutor(this)
@@ -133,22 +150,53 @@ class SmartScrollService : AccessibilityService() {
             AutomationController.runState.collectLatest { state ->
                 when (state) {
                     RunState.STOPPED -> {
+                        memory.clear()
                         overlay.hide()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
                         AutomationController.publish(LiveStatus())
                     }
                     RunState.PAUSED -> {
-                        overlay.show()
+                        memory.clear() // never continue scrolling by itself after a pause
                         overlay.update(getString(R.string.overlay_paused), paused = true, keepScreenOn = false)
                         AutomationController.publish(LiveStatus(Phase.PAUSED))
                     }
                     RunState.RUNNING -> {
                         overlay.show()
+                        stayInForeground()
                         withContext(worker) { runLoop() } // cancelled by collectLatest on any change
                     }
                 }
             }
         }
-        AutomationController.setConnected(true)
+        AutomationController.connected(this)
+        if (interrupted != null && AutomationController.runState.value == RunState.STOPPED) {
+            Log.i(TAG, "Continuing the interrupted run")
+            AutomationController.start(interrupted)
+        }
+    }
+
+    /** Phones close background apps first; a visible notification makes that less likely during a run. */
+    private fun stayInForeground() {
+        try {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, getString(R.string.running_channel), NotificationManager.IMPORTANCE_LOW),
+            )
+            val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+                PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+            }
+            startForeground(
+                NOTIFICATION_ID,
+                Notification.Builder(this, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_overlay_play)
+                    .setContentTitle(getString(R.string.running_title))
+                    .setContentText(getString(R.string.running_text))
+                    .setContentIntent(open)
+                    .setOngoing(true)
+                    .build(),
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Runs without a notification", e) // newer Android versions can refuse it
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -169,12 +217,26 @@ class SmartScrollService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        release()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
-        AutomationController.setConnected(false)
-        if (::overlay.isInitialized) overlay.hide()
-        scope?.cancel()
-        if (::sampler.isInitialized) sampler.close()
+        release()
         super.onDestroy()
+    }
+
+    private fun release() {
+        // First, so that the end of the run below is not mistaken for a stop by the user.
+        scope?.cancel()
+        scope = null
+        if (::memory.isInitialized && !ServiceAccess.isEnabled(this)) memory.clear()
+        AutomationController.disconnected(this)
+        AutomationController.publish(LiveStatus())
+        if (::overlay.isInitialized) overlay.hide()
+        if (::sampler.isInitialized) sampler.close()
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     private suspend fun runLoop() {
@@ -185,13 +247,23 @@ class SmartScrollService : AccessibilityService() {
         lastTouch.set(NEVER)
         lastTickAt = SystemClock.uptimeMillis()
         lastSaveAt = lastTickAt
+        var beatAt = NEVER
         val watcher = if (watchStories) null else scope?.launch(Dispatchers.Default) { watchForRestarts() }
         try {
             while (scope?.isActive == true) {
+                val now = SystemClock.uptimeMillis()
+                if (beatAt == NEVER || now - beatAt >= RunMemory.BEAT_MS) {
+                    beatAt = now
+                    memory.beat(AutomationController.mode)
+                }
                 try {
                     if (watchStories) storyTick() else tick()
                 } catch (e: CancellationException) {
-                    throw e
+                    // Only our own cancellation ends the run; a cancelled helper must not end it silently.
+                    currentCoroutineContext().ensureActive()
+                    Log.w(TAG, "Tick cancelled")
+                } catch (e: OutOfMemoryError) {
+                    Log.w(TAG, "Tick skipped: out of memory")
                 } catch (e: Exception) {
                     // A changed or vanished UI must never take the service down. No content is logged.
                     Log.w(TAG, "Tick skipped: ${e.javaClass.simpleName}")
@@ -202,7 +274,7 @@ class SmartScrollService : AccessibilityService() {
             watcher?.cancel()
             sampling?.cancel()
             reader.clear()
-            withContext(NonCancellable) { save() }
+            withContext(NonCancellable) { runCatching { save() } } // a full disk must not crash the service
         }
     }
 
@@ -235,9 +307,28 @@ class SmartScrollService : AccessibilityService() {
         }
     }
 
+    /**
+     * The app in front. Android's "active window" can stay on the previous app, or on our own control after
+     * a tap, and then the video app would never be seen; the window list tells what is really in front.
+     */
+    private fun appRoot(): AccessibilityNodeInfo? {
+        if (!power.isInteractive) return null
+        val active = rootInActiveWindow
+        if (Platform.fromPackage(active?.packageName?.toString()) != null) return active
+        val all = windows // topmost first
+        val focused = all.firstOrNull { it.isFocused }
+        val front = when (focused?.type) {
+            AccessibilityWindowInfo.TYPE_APPLICATION -> focused
+            null, AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY ->
+                all.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isInPictureInPictureMode }
+            else -> null // notification shade, lock screen
+        }
+        return front?.root ?: active
+    }
+
     private suspend fun tick() {
         val now = SystemClock.uptimeMillis()
-        val root = if (power.isInteractive) rootInActiveWindow else null
+        val root = appRoot()
         val platform = Platform.fromPackage(root?.packageName?.toString())?.takeIf { it in settings.platforms }
         val observation = (if (root != null && platform != null) observe(root, platform, now) else null)
             ?.let { it.copy(videoProgress = progress.filter(it.videoPositions, now)) }
@@ -292,7 +383,7 @@ class SmartScrollService : AccessibilityService() {
 
     private suspend fun storyTick() {
         val now = SystemClock.uptimeMillis()
-        val root = if (power.isInteractive) rootInActiveWindow else null
+        val root = appRoot()
         val platform = Platform.fromPackage(root?.packageName?.toString())
             ?.takeIf { it in settings.platforms && it in StoryAdapter.platforms }
         val story = if (root != null && platform != null) StoryAdapter.observe(platform, readScreen(root, now)) else null
@@ -396,7 +487,7 @@ class SmartScrollService : AccessibilityService() {
         sampling = job
         scope?.launch(worker) {
             try {
-                val bitmap = sampler.capture() ?: return@launch
+                val bitmap = withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { sampler.capture() } ?: return@launch
                 try {
                     val (w, h) = bitmap.width to bitmap.height
                     val frame = withContext(Dispatchers.Default) { sampler.toLuma(bitmap) }
@@ -420,6 +511,8 @@ class SmartScrollService : AccessibilityService() {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: OutOfMemoryError) {
+                Log.w(TAG, "Visual analysis skipped: out of memory")
             } catch (e: Exception) {
                 Log.w(TAG, "Visual analysis skipped", e)
             } finally {
@@ -454,7 +547,9 @@ class SmartScrollService : AccessibilityService() {
     private suspend fun gesture(durationMs: Long, block: suspend () -> Boolean) {
         ownGestureUntil.set(SystemClock.uptimeMillis() + durationMs + 300)
         // Android cancels an injected gesture when a finger lands on the screen.
-        if (!block()) lastTouch.set(SystemClock.uptimeMillis())
+        // It sometimes never answers; waiting for that would freeze the run.
+        val done = withTimeoutOrNull(durationMs + GESTURE_TIMEOUT_MS) { block() }
+        if (done == false) lastTouch.set(SystemClock.uptimeMillis())
     }
 
     private suspend fun record(output: EngineOutput, platform: Platform?, detection: DetectionResult?, observation: FeedObservation?, now: Long) {
@@ -523,6 +618,10 @@ class SmartScrollService : AccessibilityService() {
         const val TICK_MS = 200L
         const val SAMPLE_MS = 400L
         const val SETTLE_MS = 400L
+        const val CAPTURE_TIMEOUT_MS = 3_000L
+        const val GESTURE_TIMEOUT_MS = 2_000L
+        const val CHANNEL = "running"
+        const val NOTIFICATION_ID = 2
         const val NEVER = Long.MIN_VALUE
         val IDLE_PHASES = setOf(Phase.STOPPED, Phase.PAUSED, Phase.WAITING_FOR_APP, Phase.WAITING_FOR_FEED, Phase.WAITING_FOR_STORY, Phase.STALLED)
     }

@@ -125,11 +125,16 @@ class FeedSimulationTest {
         s.runFor(2_000); assertEquals(1, s.index)
     }
 
-    @Test fun failedSwipesStopAfterThreeAttempts() {
+    @Test fun failedSwipesPauseThenRecover() {
         val s = Sim(listOf(Post(Kind.PHOTO), filler)).apply { frozen = true }
-        s.runFor(120_000)
+        s.runFor(20_000)
         assertEquals(3, s.commands.size)
         assertEquals(Phase.STALLED, s.last.phase)
+        s.runFor(100_000)
+        assertEquals("only single, spaced retries", 5, s.commands.size)
+        s.frozen = false
+        s.runFor(60_000)
+        assertEquals("goes on once the app responds again", 1, s.index)
     }
 
     @Test fun touchPausesAndRestartsTheTimer() {
@@ -205,7 +210,7 @@ class FeedSimulationTest {
         assertEquals(ScrollCommand.NEXT_POST, drive(e, 90_400, ContentType.VIDEO, progress = 0.3f).command)
     }
 
-    /** The feed reports movement but every post looks identical: go on a few times, then stop. */
+    /** The feed reports movement but every post looks identical: go on a few times, then only rarely. */
     @Test fun unprovenTransitionsAreBounded() {
         val e = AutoScrollEngine()
         var token = 0L; var id = 1L; var scrolls = 0; var last: EngineOutput? = null
@@ -214,7 +219,7 @@ class FeedSimulationTest {
             if (last.command == ScrollCommand.NEXT_POST) { scrolls++; token++ }
             if (last.forgetPost) id++
         }
-        assertEquals(8, scrolls); assertEquals(Phase.STALLED, last!!.phase)
+        assertEquals(8 + 3, scrolls); assertEquals(Phase.STALLED, last!!.phase)
     }
 
     /** TikTok shows its bar for two seconds only; a 30 s video must still play to its end. */

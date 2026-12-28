@@ -2,6 +2,7 @@ package com.smartscroll.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,6 +20,7 @@ internal fun AccessScreen(
     showScreenshotNote: Boolean,
     onAcceptAndOpen: () -> Unit,
     onOpenAppInfo: () -> Unit,
+    canRepair: Boolean = false,
 ) = Page("Access") {
     val enabled = access != AccessState.OFF
     if (access == AccessState.STOPPED) Group("The phone stopped SmartScroll") {
@@ -36,6 +38,12 @@ internal fun AccessScreen(
         Text("In recent apps, hold SmartScroll and tap the lock. Don't swipe it away.")
         OutlinedButton(onOpenAppInfo) { Text("Open App info") }
     }
+    if (enabled && !canRepair) Group("Restart it automatically (optional)") {
+        Hint("If your phone keeps closing SmartScroll, it can switch itself off and on for you. Android allows this only after you run this command once from a computer connected by USB:")
+        SelectionContainer { Text("adb shell pm grant com.smartscroll.app android.permission.WRITE_SECURE_SETTINGS") }
+        Hint("The permission covers more system settings, but SmartScroll uses it only for its own Accessibility switch, and only while that is on.")
+        if (isXiaomi) Hint("On Xiaomi, first turn on “USB debugging (Security settings)” in Developer options.")
+    }
     Group("What SmartScroll does with it") {
         Text("Reads the labels on TikTok, YouTube Shorts and Instagram Reels screens, only while auto scroll is on.")
         Text("Takes temporary screenshots to tell photos from videos. They are analysed on this phone and discarded at once.")
@@ -46,7 +54,7 @@ internal fun AccessScreen(
     Group("What it never does") {
         Text("Send anything anywhere. The app has no internet permission.")
         Text("Read passwords or anything you type.")
-        Text("Work in any other app, or start by itself.")
+        Text("Work in any other app, or start by itself. If the phone closes it during a run, it only continues that run, within two minutes.")
     }
     if (access != AccessState.STOPPED) Button(onAcceptAndOpen, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
         Text(if (enabled || accepted) "Open Accessibility settings" else "Agree and open Accessibility settings")

@@ -13,7 +13,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.smartscroll.platform.Platform
 import com.smartscroll.scrolling.VideoMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.settingsStore by preferencesDataStore(
     name = "settings",
@@ -23,7 +25,7 @@ private val Context.settingsStore by preferencesDataStore(
 class SettingsRepository(context: Context) {
     private val store = context.applicationContext.settingsStore
 
-    val settings: Flow<UserSettings> = store.data.map(::read)
+    val settings: Flow<UserSettings> = store.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map(::read)
 
     suspend fun update(transform: (UserSettings) -> UserSettings) {
         store.edit { p ->

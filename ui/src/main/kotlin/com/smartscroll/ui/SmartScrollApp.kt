@@ -1,6 +1,5 @@
 package com.smartscroll.ui
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -12,7 +11,6 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,13 +40,13 @@ import com.smartscroll.accessibility.AutomationController
 import com.smartscroll.accessibility.RunMode
 import com.smartscroll.accessibility.RunState
 import com.smartscroll.accessibility.ScreenCaptureService
+import com.smartscroll.accessibility.ServiceAccess
 import com.smartscroll.platform.Platform
 import com.smartscroll.scrolling.VideoMode
 import com.smartscroll.settings.SettingsRepository
 import com.smartscroll.settings.UserSettings
 import com.smartscroll.statistics.Statistics
 import com.smartscroll.statistics.StatisticsRepository
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class Tab(val label: String, val icon: Int) {
@@ -75,17 +74,22 @@ fun SmartScrollApp() {
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var enabledInSettings by remember { mutableStateOf(false) }
+    var canRepair by remember { mutableStateOf(false) }
+    var resumes by remember { mutableIntStateOf(0) }
     var installed by remember { mutableStateOf(emptySet<Platform>()) }
     LifecycleResumeEffect(Unit) {
-        enabledInSettings = context.isServiceEnabled()
+        enabledInSettings = ServiceAccess.isEnabled(context)
+        canRepair = ServiceAccess.canRepair(context)
+        resumes++
         installed = Platform.entries.filter { context.launchIntent(it) != null }.toSet()
         onPauseOrDispose { }
     }
     // Android needs a moment to connect the service after the app starts; don't report that as a problem.
+    // If it stays away the phone closed it, and it is restarted here when that is allowed.
     var waited by remember { mutableStateOf(false) }
-    LaunchedEffect(connected, enabledInSettings) {
+    LaunchedEffect(connected, enabledInSettings, resumes) {
         waited = false
-        delay(2_500)
+        if (!connected && enabledInSettings) ServiceAccess.connect(context)
         waited = true
     }
     val access = when {
@@ -100,6 +104,20 @@ fun SmartScrollApp() {
             val data = result.data
             if (result.resultCode == Activity.RESULT_OK && data != null) ScreenCaptureService.start(context, result.resultCode, data)
             else Toast.makeText(context, "Started without exact video endings", Toast.LENGTH_LONG).show()
+        } else tab = Tab.ACCESS
+    }
+    var starting by remember { mutableStateOf(false) }
+    /** Runs [action] once the service is there. Right after opening the app it may still be connecting. */
+    fun whenConnected(action: () -> Unit) {
+        if (starting) return
+        starting = true
+        scope.launch {
+            try {
+                if (!connected && ServiceAccess.isEnabled(context)) Toast.makeText(context, "Connecting…", Toast.LENGTH_SHORT).show()
+                if (ServiceAccess.connect(context)) action() else tab = Tab.ACCESS
+            } finally {
+                starting = false
+            }
         }
     }
     BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
@@ -110,16 +128,18 @@ fun SmartScrollApp() {
                 run, live, settings, access, installed,
                 onStartStop = {
                     if (run != RunState.STOPPED) AutomationController.stop()
-                    else if (!connected) tab = Tab.ACCESS
-                    else if (settings.exactEndings && settings.videoMode != VideoMode.FIXED) capture.launch(context.captureQuestion())
-                    else AutomationController.start()
+                    else whenConnected {
+                        if (settings.exactEndings && settings.videoMode != VideoMode.FIXED) capture.launch(context.captureQuestion())
+                        else AutomationController.start()
+                    }
                 },
                 onOpenSettings = { tab = Tab.SETTINGS },
                 onOpenAccess = { tab = Tab.ACCESS },
                 onLaunch = { p -> context.launchIntent(p)?.let(context::startSafely) },
                 onWatchStories = { p ->
-                    if (AutomationController.start(RunMode.STORIES)) context.launchIntent(p)?.let(context::startSafely)
-                    else tab = Tab.ACCESS
+                    whenConnected {
+                        if (AutomationController.start(RunMode.STORIES)) context.launchIntent(p)?.let(context::startSafely)
+                    }
                 },
                 onExactEndings = { scope.launch { settingsRepo.update { it.copy(exactEndings = true) } } },
             )
@@ -147,6 +167,7 @@ fun SmartScrollApp() {
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
                     )
                 },
+                canRepair = canRepair,
             )
         }
     }
@@ -169,11 +190,6 @@ internal fun Shell(tab: Tab, onTab: (Tab) -> Unit, content: @Composable () -> Un
         },
     ) { padding -> Box(Modifier.padding(padding)) { content() } }
 }
-
-private fun Context.isServiceEnabled(): Boolean =
-    getSystemService(AccessibilityManager::class.java)
-        .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        .any { it.resolveInfo.serviceInfo.packageName == packageName }
 
 private fun Context.captureQuestion(): Intent {
     val manager = getSystemService(MediaProjectionManager::class.java)

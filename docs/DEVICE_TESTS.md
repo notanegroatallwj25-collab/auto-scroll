@@ -15,6 +15,8 @@ Seen working so far on a Xiaomi MIX Fold (Android 11): YouTube Shorts to the end
 - [ ] Slow network and airplane mode: no runaway scrolling
 - [ ] Pause, resume, stop and dragging the floating control
 - [ ] Service survives an app update and is off after "Stop"
+- [ ] Service killed during a run: the run continues, or the app says it was stopped, not that access is missing
+- [ ] Start pressed right after opening the app; tapping the floating control does not leave it on "Waiting"
 - [ ] Battery use over 30 minutes
 - [ ] Android 8-10 (no pictures), 11, 13 (restricted setting), 16
 

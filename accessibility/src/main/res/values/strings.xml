@@ -18,6 +18,9 @@
     <string name="capture_channel">Exact video endings</string>
     <string name="capture_title">SmartScroll is watching for video endings</string>
     <string name="capture_text">Nothing is recorded or sent. Stops with auto scroll.</string>
+    <string name="running_channel">Auto scroll is on</string>
+    <string name="running_title">Auto scroll is on</string>
+    <string name="running_text">Pause and stop are on the floating control.</string>
     <string name="overlay_next">Next</string>
     <string name="overlay_loading">Loading</string>
     <string name="overlay_you">Your turn</string>
